@@ -6167,7 +6167,7 @@ function setSubject(id){CUR=id;OV=null;document.documentElement.dataset.s=id;con
  $('#hinfo').textContent=`${s.book} · ${T.length}개 유형`;ddBadge();
  $('#presets').innerHTML='<span>빠른 선택</span>'+s.presets.map((p,i)=>`<button class="chip" data-pre="${i}">${p[0]}</button>`).join('')+(tbkOk()?'<button class="chip" data-tbk="open">📕 교과서 보기</button>':'')+'<button class="chip" data-pre="none">전체 해제</button><p class="muted" style="margin:6px 0 0;width:100%;font-size:12.5px">단원 이름을 누르면 그 단원 전체가 선택·해제되고, 소단원은 하나씩 눌러 고를 수 있습니다.</p>';
  P.n=0;P.ok=0;P.last=null;renderScope();newPractice();E=null;{const pl=examPlan();SA_N=pl.sa;makeExam(2612,pl.count,null,null,{save:false})}
- const wOn=eeHas(),eOn=essHas(),nOn=ntHas(),vOn=kvHas();$('#tabVoca').hidden=!vOn;KV.q=null;KV.deck='all';$('#tabWords').hidden=!wOn;$('#tabEssay').hidden=!eOn;$('#tabNote').hidden=!nOn;{const tb=document.querySelector('.tabs'),n=5+wOn+eOn+nOn+vOn;tb.classList.toggle('six',n>=6);tb.classList.toggle('seven',n>=7);tb.style.gridTemplateColumns=n>5?`repeat(${n},1fr)`:''}W.test=null;W.les=null;
+ const wOn=eeHas(),eOn=essHas(),nOn=ntHas(),vOn=kvHas();$('#tabVoca').hidden=!vOn;KV.q=null;KV.deck='all';kvStop();$('#tabWords').hidden=!wOn;$('#tabEssay').hidden=!eOn;$('#tabNote').hidden=!nOn;{const tb=document.querySelector('.tabs'),n=5+wOn+eOn+nOn+vOn;tb.classList.toggle('six',n>=6);tb.classList.toggle('seven',n>=7);tb.style.gridTemplateColumns=n>5?`repeat(${n},1fr)`:''}W.test=null;W.les=null;
  const tab=LS.get('m12-tab','practice');if(['words','voca','essay','note','jokbo'].includes(tab))show(tab);if(tab==='review')renderReview();if(tab==='stats')renderStats();onSubject(id);setTimeout(padFit,150)}
 function renderSem(){const [g,t,ey]=SEMNAME[SEM];$('#eyebrow').textContent=ey;$('#htitle').textContent=`${g} ${t} 문제은행`;
  $('#sems').innerHTML=Object.keys(SEMS).filter(k=>Object.keys(SEMS[k]).length).map(k=>`<button data-sem="${k}" aria-pressed="${k===SEM}">${SEMNAME[k][0]} ${SEMNAME[k][1]}</button>`).join('')+(FINAL_RANGE[SEM]?`<button data-final aria-pressed="${finalOn()}" title="기말고사 시험 범위의 단원만 출제">📌 기말 범위</button>`:'');
@@ -7822,53 +7822,109 @@ const KV_DECKS=[
 ['관점','사물을 바라보는 태도나 방향','같은 사건도 ___에 따라 다르게 보인다.'],
 ['맥락','말이나 일이 이어지는 앞뒤 흐름','낱말의 뜻은 ___ 속에서 파악해야 한다.'],
 ['의도','무엇을 하려는 생각이나 계획','글쓴이의 ___을(를) 생각하며 읽었다.'],
-['평가','가치나 수준을 따져 판단함','근거가 믿을 만한지 ___해 보자.']]]];
+['평가','가치나 수준을 따져 판단함','근거가 믿을 만한지 ___해 보자.']]],
+['sj','사자성어(한자)',[
+['일석이조','한 가지 일로 두 가지 이득을 얻음','걸어서 학교에 가면 운동도 되고 차비도 아끼니 ___이다.',null,'一石二鳥','한 일, 돌 석, 두 이, 새 조'],
+['유비무환','미리 준비하면 걱정할 일이 없음','___(이)라고, 우산을 챙겨 온 덕에 비를 안 맞았다.',null,'有備無患','있을 유, 갖출 비, 없을 무, 근심 환'],
+['작심삼일','굳게 먹은 마음이 오래가지 못함','새벽 운동 계획은 ___(으)로 끝났다.',null,'作心三日','지을 작, 마음 심, 석 삼, 날 일'],
+['동문서답','묻는 말과 상관없는 엉뚱한 대답','숙제를 물었는데 급식 이야기를 하니 ___이다.',null,'東問西答','동녘 동, 물을 문, 서녘 서, 대답 답'],
+['이심전심','말하지 않아도 마음이 서로 통함','둘은 눈빛만 보고도 ___(으)로 통했다.',null,'以心傳心','써 이, 마음 심, 전할 전, 마음 심'],
+['죽마고우','어릴 때부터 함께 놀며 자란 벗','그 둘은 유치원 때부터 함께한 ___이다.',null,'竹馬故友','대 죽, 말 마, 연고 고, 벗 우'],
+['역지사지','처지를 바꾸어 생각해 봄','화를 내기 전에 ___의 마음으로 생각해 보자.',null,'易地思之','바꿀 역, 땅 지, 생각 사, 갈 지'],
+['과유불급','지나친 것은 모자란 것과 같음','___(이)라고, 밤새 공부하다 시험 때 졸았다.',null,'過猶不及','지날 과, 오히려 유, 아닐 불, 미칠 급'],
+['다다익선','많으면 많을수록 더 좋음','봉사할 손길은 ___이다.',null,'多多益善','많을 다, 많을 다, 더할 익, 착할 선'],
+['대기만성','크게 될 사람은 늦게 이루어짐','늦게 빛을 본 그 화가는 ___형이다.',null,'大器晩成','큰 대, 그릇 기, 늦을 만, 이룰 성'],
+['새옹지마','좋은 일과 나쁜 일은 바뀌기 쉬워 미리 알 수 없음','인생은 ___(이)니 한 번의 실패에 낙심하지 말자.',null,'塞翁之馬','변방 새, 늙은이 옹, 갈 지, 말 마'],
+['우이독경','아무리 가르치고 일러도 알아듣지 못함','몇 번을 말해도 듣지 않으니 ___이다.',null,'牛耳讀經','소 우, 귀 이, 읽을 독, 글 경']]]];
 const KV_GAP=[0,1,3,7],KV_N=10;
-const KV={deck:'all',q:null,i:0,pick:null,ok:0,total:0};
+const KV={deck:'all',q:null,i:0,pick:null,ok:0,total:0,typing:false,read:false,play:-1,tok:0,rate:LS.get('m12-vocasp',0.9)};
+/* 헷갈리는 말 해설: 정답 → 둘을 가르는 법 */
+const KV_TIP={'가리켰다':'가리키다는 손가락 등으로 ‘짚어 알림’, 가르치다는 ‘알게 해 줌’입니다. ‘가르키다’는 없는 말입니다.',
+'다르다':'다르다(↔같다)는 차이가 있다는 뜻, 틀리다(↔맞다)는 잘못되었다는 뜻입니다. ‘같지 않다’로 바꿔 말이 되면 다르다.',
+'잊어버렸다':'잊다는 기억, 잃다는 물건에 씁니다.',
+'바라':'바라다는 소원, 바래다는 색이 옅어지는 것입니다. 소원은 ‘바라’, ‘바람’으로 씁니다.',
+'작다':'작다(↔크다)는 크기, 적다(↔많다)는 양·수에 씁니다.',
+'반드시':'반드시는 ‘꼭’, 반듯이는 ‘똑바로’입니다.',
+'맞혔다':'맞히다는 정답·과녁을 골라 맞게 함, 맞추다는 둘을 대어 보거나 딱 맞게 함(답을 친구와 맞추다)입니다.'};
+KV_TIP['가르쳤다']=KV_TIP['가리켰다'];KV_TIP['틀리다']=KV_TIP['다르다'];KV_TIP['잃어버렸다']=KV_TIP['잊어버렸다'];KV_TIP['적다']=KV_TIP['작다'];KV_TIP['반듯이']=KV_TIP['반드시'];
+/* 예문 빈칸에 낱말을 넣고 조사를 받침에 맞춤: 이(가) · (이)라고 · (으)로 · (더)니 */
+function kvFill(x,b){const c=x.w.charCodeAt(x.w.length-1)-0xAC00,j=c>=0&&c<11172?c%28:0;
+ return x.s.replace(/___([”’]?)(이\(가\)|을\(를\)|은\(는\)|\(이\)|\(으\)|\(더\)|\(는\))?/,(m,q,p)=>(b?`<b>${x.w}</b>`:x.w)+q+(!p?'':p==='(더)'?'더':p==='(는)'?'는':p==='(으)'?(j&&j!==8?'으':''):p==='(이)'?(j?'이':''):j?p[0]:p[2]))}
+const kvNorm=v=>String(v).replace(/[\s.,!?‘’'"“”]/g,'');
 const kvHas=()=>CUR==='kor'&&SEM==='1-2';
 const kvKey=()=>'m12-voca-'+SEM;
 const kvDay=(n=0)=>{const d=new Date();d.setDate(d.getDate()+n);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
-const kvAll=deck=>KV_DECKS.filter(d=>deck==='all'||d[0]===deck).flatMap(d=>d[2].map(x=>({d:d[0],w:x[0],m:x[1],s:x[2],alt:x[3]})));
+const kvAll=deck=>KV_DECKS.filter(d=>deck==='all'||d[0]===deck).flatMap(d=>d[2].map(x=>({d:d[0],w:x[0],m:x[1],s:x[2],alt:x[3],h:x[4],r:x[5]})));
 /* 기록 r[낱말] = {b: 복습 단계(1~3, 0=익힘), due: 다시 풀 날} */
 function kvMark(w,ok){const r=LS.get(kvKey(),{}),x=r[w],today=kvDay();
- if(!ok)r[w]={b:1,due:kvDay(KV_GAP[1])};
- else if(!x)r[w]={b:0};
+ /* 처음 맞힌 낱말도 1일 → 3일 → 7일 확인을 모두 거쳐야 익힘 */
+ if(!ok||!x)r[w]={b:1,due:kvDay(KV_GAP[1])};
  else if(x.b&&x.due<=today){const b=x.b+1;r[w]=b<KV_GAP.length?{b,due:kvDay(KV_GAP[b])}:{b:0}}
  LS.set(kvKey(),r)}
 function kvStat(deck){const r=LS.get(kvKey(),{}),today=kvDay(),all=kvAll(deck);
  return{all,due:all.filter(x=>r[x.w]&&r[x.w].b&&r[x.w].due<=today),fresh:all.filter(x=>!r[x.w]),wait:all.filter(x=>r[x.w]&&r[x.w].b&&r[x.w].due>today),done:all.filter(x=>r[x.w]&&!r[x.w].b)}}
-function kvQ(x,R){const pool=kvAll(x.d).filter(y=>y.w!==x.w),kind=x.alt?'blank':R.pick(['mean','word','blank']);
+function kvQ(x,R){const rec=LS.get(kvKey(),{})[x.w];
+ /* 직접 입력: 2단계 이상 복습이거나 '직접 입력' 을 켠 경우 (활용형·긴 속담은 제외) */
+ if(!x.alt&&kvNorm(x.w).length<=6&&(KV.typing||(rec&&rec.b>=2)))return{x,type:true,ans:x.w,q:`다음 뜻에 해당하는 말을 직접 쓰세요.<br><b>${x.m}</b><br>${x.s.replace('___','<span class="wbk"></span>')}`};
+ const pool=kvAll(x.d).filter(y=>y.w!==x.w),kind=x.alt?'blank':R.pick(['mean','word','blank']);
  const ans=kind==='mean'?x.m:x.w;
  const opts=R.shuffle([ans,...(x.alt?[x.alt]:R.shuffle(pool).slice(0,3).map(y=>kind==='mean'?y.m:y.w))]);
  const q=kind==='mean'?`‘<b>${x.w}</b>’의 뜻으로 알맞은 것은?`:kind==='word'?`다음 뜻에 해당하는 말은?<br><b>${x.m}</b>`:`빈칸에 알맞은 말은?<br><b>${x.s.replace('___','<span class="wbk"></span>')}</b>`;
  return{x,q,opts,ans}}
 /* 복습할 낱말 먼저, 남는 자리는 새 낱말, 그래도 없으면 익힌 낱말 */
 function kvStart(){const R=mkR(Date.now()),t=kvStat(KV.deck);let list=[...R.shuffle(t.due),...R.shuffle(t.fresh)].slice(0,KV_N);if(!list.length)list=R.shuffle([...t.done,...t.wait]).slice(0,KV_N);
- KV.q=list.map(x=>kvQ(x,R));KV.i=0;KV.pick=null;KV.ok=0;KV.total=list.length;renderVoca()}
+ KV.read=false;kvStop();KV.q=list.map(x=>kvQ(x,R));KV.i=0;KV.pick=null;KV.ok=0;KV.total=list.length;renderVoca()}
+const kvRight=q=>q.type?kvNorm(KV.pick)===kvNorm(q.ans):q.opts[KV.pick]===q.ans;
+function kvAnswer(v){const q=KV.q[KV.i];KV.pick=v;const ok=kvRight(q);
+ /* 틀린 낱말은 이번 회차 끝에 한 번 더. 다시 푼 것은 일정·점수에 넣지 않는다 */
+ if(!q.again){kvMark(q.x.w,ok);if(ok)KV.ok++;else KV.q.push({...kvQ(q.x,mkR(Date.now())),again:true})}
+ renderVoca()}
+/* ---- 읽어주기: 낱말 → 한자 훈·음 → 뜻 → 예문 ---- */
+const kvTts=()=>'speechSynthesis' in window;
+const kvText=x=>[x.w,x.r,x.m,kvFill(x)].filter(Boolean);
+function kvStop(){KV.tok++;KV.play=-1;if(kvTts())speechSynthesis.cancel()}
+function kvRead(i,all){kvStop();const list=kvAll(KV.deck),tok=KV.tok;if(!kvTts()||!list[i])return;
+ const step=n=>{if(tok!==KV.tok)return;const x=list[n];if(!x){KV.play=-1;renderVoca();return}KV.play=n;renderVoca();
+  const el=document.querySelector(`#v-voca [data-kvrow="${n}"]`);if(el)el.scrollIntoView({block:'center',behavior:'smooth'});
+  const parts=kvText(x);let k=0;const next=()=>{if(tok!==KV.tok)return;
+   if(k>=parts.length){setTimeout(()=>{if(tok!==KV.tok)return;if(all)step(n+1);else{KV.play=-1;renderVoca()}},600);return}
+   const u=KV.u=new SpeechSynthesisUtterance(parts[k++]);u.lang='ko-KR';u.rate=KV.rate;u.onend=next;u.onerror=next;speechSynthesis.speak(u)};next()};
+ step(i)}
 function renderVoca(){const v=$('#v-voca');if(!kvHas()){v.innerHTML='';return}
  const t=kvStat(KV.deck),chip=(id,name)=>`<button class="chip ${KV.deck===id?'on':''}" data-kvd="${id}">${name}<small>${kvAll(id).length}</small></button>`;
  let h=`<div class="bar" style="flex-wrap:wrap;gap:6px">${chip('all','전체')}${KV_DECKS.map(d=>chip(d[0],d[1])).join('')}</div>
  <p class="muted">오늘 복습 <b>${t.due.length}</b> · 새 낱말 <b>${t.fresh.length}</b> · 복습 대기 <b>${t.wait.length}</b> · 익힘 <b>${t.done.length}</b><br>틀린 낱말은 1일 → 3일 → 7일 뒤에 다시 나옵니다.</p>`;
  const q=KV.q&&KV.q[KV.i];
- if(q){const done=KV.pick!==null;
-  h+=`<div class="nt" style="padding:14px"><p class="muted">${Math.min(KV.i+1,KV.total)} / ${KV.q.length}</p><p>${q.q}</p>${q.opts.map((o,i)=>`<button class="opt ${done&&o===q.ans?'ok':done&&KV.pick===i?'no':''}" data-kvo="${i}" ${done?'disabled':''}><span class="bub">${i+1}</span><span>${o}</span></button>`).join('')}
-  ${done?`<p><b>${q.opts[KV.pick]===q.ans?'정답':'오답'}</b> · ${q.x.w}: ${q.x.m}<br>${q.x.s.replace('___',`<b>${q.x.w}</b>`)}</p><button class="btn pri" data-kva="next">다음</button>`:''}</div>`}
+ h+=`<div class="bar" style="flex-wrap:wrap;gap:6px"><button class="chip ${KV.read?'':'on'}" data-kva="quiz">문제 풀기</button><button class="chip ${KV.read?'on':''}" data-kva="read">🔊 읽어주기</button>${KV.read?'':`<button class="chip ${KV.typing?'on':''}" data-kva="typing">✏️ 직접 입력</button>`}</div>`;
+ if(KV.read){h+=(kvTts()?`<div class="bar" style="flex-wrap:wrap;gap:6px"><button class="btn pri" data-kva="${KV.play<0?'playall':'stop'}">${KV.play<0?'▶ 전체 듣기':'■ 정지'}</button>${[0.7,0.9,1.1].map(n=>`<button class="chip ${KV.rate===n?'on':''}" data-kvr="${n}">${n}×</button>`).join('')}</div>`:'<p class="muted">이 기기의 브라우저는 읽어주기를 지원하지 않습니다.</p>')
+  +`<div class="list">${t.all.map((x,i)=>`<div class="row" data-kvrow="${i}" ${KV.play===i?'style="background:var(--ac-s)"':''}><div class="t"><b>${x.w}${x.h?` <small>${x.h}</small>`:''}</b>${x.r?`<p>${x.r}</p>`:''}<p>${x.m}</p><p class="muted">${kvFill(x)}</p></div>${kvTts()?`<div class="acts"><button class="btn sm" data-kvp="${i}" aria-label="${x.w} 듣기">🔊</button></div>`:''}</div>`).join('')}</div>`;
+  v.innerHTML=h;return}
+ if(q){const done=KV.pick!==null,right=done&&kvRight(q);
+  h+=`<div class="nt" style="padding:14px"><p class="muted">${Math.min(KV.i+1,KV.total)} / ${KV.q.length}</p><p>${q.q}</p>${q.type?`<div class="bar" style="gap:6px"><input class="win" id="kvIn" autocomplete="off" aria-label="정답 입력" value="${done?eeAtt(KV.pick):''}" ${done?'disabled':''} style="flex:1;min-width:0">${done?'':'<button class="btn pri" data-kva="check">확인</button>'}</div>`
+   :q.opts.map((o,i)=>`<button class="opt ${done&&o===q.ans?'ok':done&&KV.pick===i?'no':''}" data-kvo="${i}" ${done?'disabled':''}><span class="bub">${i+1}</span><span>${o}</span></button>`).join('')}
+  ${done?`<p><b>${right?'정답':'오답'}</b> · ${q.x.w}${q.x.h?`(${q.x.h})`:''}: ${q.x.m}${q.x.r?`<br><span class="muted">${q.x.r}</span>`:''}<br>${kvFill(q.x,true)}</p>${KV_TIP[q.x.w]?`<p class="muted">💡 ${KV_TIP[q.x.w]}</p>`:''}<button class="btn pri" data-kva="next">다음</button>${right&&!q.again?` <button class="btn" data-kva="unsure" ${q.unsure?'disabled':''}>${q.unsure?'내일 다시 나옵니다':'헷갈렸어요'}</button>`:''}`:''}</div>`}
  else h+=(KV.q?`<p><b>${KV.total}문제 중 ${KV.ok}문제를 처음에 맞혔습니다.</b></p>`:'')+`<button class="btn pri" data-kva="start">${KV.q?'다시 시작':'시작'} (${KV_N}문제)</button>
   <div class="list" style="margin-top:12px">${t.all.map(x=>`<div class="row"><div class="t"><b>${x.w}</b><p>${x.m}</p></div></div>`).join('')}</div>`;
  v.innerHTML=h}
-$('#v-voca').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
- if(d.kvd){KV.deck=d.kvd;KV.q=null;renderVoca()}
+$('#v-voca').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,q=KV.q&&KV.q[KV.i];
+ if(d.kvd){kvStop();KV.deck=d.kvd;KV.q=null;renderVoca()}
+ else if(d.kva==='read'||d.kva==='quiz'){kvStop();KV.read=d.kva==='read';renderVoca()}
+ else if(d.kva==='typing'){KV.typing=!KV.typing;KV.q=null;renderVoca()}
+ else if(d.kva==='playall')kvRead(0,true);
+ else if(d.kva==='stop'){kvStop();renderVoca()}
+ else if(d.kvr){KV.rate=+d.kvr;LS.set('m12-vocasp',KV.rate);kvStop();renderVoca()}
+ else if(d.kvp!=null)kvRead(+d.kvp,false);
  else if(d.kva==='start')kvStart();
  else if(d.kva==='next'){KV.i++;KV.pick=null;renderVoca()}
- else if(d.kvo!=null&&KV.pick===null){const q=KV.q[KV.i];KV.pick=+d.kvo;const ok=q.opts[KV.pick]===q.ans;
-  /* 틀린 낱말은 이번 회차 끝에 한 번 더. 다시 푼 것은 일정·점수에 넣지 않는다 */
-  if(!q.again){kvMark(q.x.w,ok);if(ok)KV.ok++;else KV.q.push({...kvQ(q.x,mkR(Date.now())),again:true})}
-  renderVoca()}});
+ else if(d.kva==='unsure'){q.unsure=true;kvMark(q.x.w,false);renderVoca()}
+ else if(d.kva==='check'){const v=$('#kvIn').value;if(v.trim())kvAnswer(v)}
+ else if(d.kvo!=null&&KV.pick===null)kvAnswer(+d.kvo)});
+$('#v-voca').addEventListener('keydown',e=>{if(e.key!=='Enter'||e.isComposing||e.target.id!=='kvIn'||KV.pick!==null)return;e.preventDefault();if(e.target.value.trim())kvAnswer(e.target.value)});
 
 /* ===== 탭 ===== */
 function show(tab){if(tab!=='practice')document.documentElement.classList.remove('padlock');document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab));
  if(tab==='words'&&!eeHas())tab='practice';if(tab==='voca'&&!kvHas())tab='practice';if(tab==='essay'&&!essHas())tab='practice';if(tab==='note'&&!ntHas())tab='practice';document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab));
- if(tab!=='words'&&typeof txStop==='function')txStop();['practice','exam','jokbo','review','stats','words','voca','essay','note'].forEach(t=>$('#v-'+t).hidden=t!==tab);if(tab==='words')renderWords();if(tab==='voca')renderVoca();if(tab==='essay')renderEssay();if(tab==='note')renderNote();if(tab==='jokbo')renderJokbo();{const sc=$('#scope');if(tab==='note'&&!NO.inNote){NO.scOpen=sc.open;sc.open=false}if(tab!=='note'&&NO.inNote)sc.open=NO.scOpen!==false;NO.inNote=tab==='note';sc.hidden=!(tab==='practice'||tab==='exam'||tab==='essay'||tab==='note')}
+ if(tab!=='words'&&typeof txStop==='function')txStop();if(tab!=='voca')kvStop();['practice','exam','jokbo','review','stats','words','voca','essay','note'].forEach(t=>$('#v-'+t).hidden=t!==tab);if(tab==='words')renderWords();if(tab==='voca')renderVoca();if(tab==='essay')renderEssay();if(tab==='note')renderNote();if(tab==='jokbo')renderJokbo();{const sc=$('#scope');if(tab==='note'&&!NO.inNote){NO.scOpen=sc.open;sc.open=false}if(tab!=='note'&&NO.inNote)sc.open=NO.scOpen!==false;NO.inNote=tab==='note';sc.hidden=!(tab==='practice'||tab==='exam'||tab==='essay'||tab==='note')}
  if(tab==='review')renderReview();if(tab==='stats'){confirmReset=false;renderStats()}LS.set('m12-tab',tab);if(tab==='practice')setTimeout(padFit,120)}
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)show(b.dataset.tab)});
 
