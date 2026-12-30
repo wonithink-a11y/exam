@@ -425,6 +425,7 @@ html.padlock .padcv{--padmax:calc(100vh - 190px)}
     <button role="tab" data-tab="review" aria-selected="false">오답노트</button>
     <button role="tab" data-tab="stats" aria-selected="false">계획·현황</button>
     <button role="tab" data-tab="words" aria-selected="false" id="tabWords" hidden>영단어</button>
+    <button role="tab" data-tab="voca" aria-selected="false" id="tabVoca" hidden>어휘</button>
     <button role="tab" data-tab="essay" aria-selected="false" id="tabEssay" hidden>서술형</button>
     <button role="tab" data-tab="note" aria-selected="false" id="tabNote" hidden>요점</button>
   </nav>
@@ -441,6 +442,7 @@ html.padlock .padcv{--padmax:calc(100vh - 190px)}
   <section id="v-review" hidden></section>
   <section id="v-stats" hidden></section>
   <section id="v-words" hidden></section>
+  <section id="v-voca" hidden></section>
   <section id="v-essay" hidden></section>
   <section id="v-note" hidden></section>
 
@@ -6042,7 +6044,7 @@ async function padPull(){const db=PADCLOUD.db;if(!db)return;try{const snap=await
  catch(e){PADCLOUD.state=e&&e.code==='not_granted'?'서버 저장 꺼짐':'서버 연결 안 됨'}}
 (async()=>{try{if(typeof claude==='undefined'||!claude.use)return;const d=await claude.use('db');if(d){PADCLOUD.db=d;PADCLOUD.state='서버 저장 켜짐';setTimeout(padPull,600)}else PADCLOUD.state='이 기기에만 저장'}catch(e){PADCLOUD.state='이 기기에만 저장'}})();
 /* ===== 기록 서버 저장: 풀이 기록·정답 기록·내 문제집·문제집 약점·계획·모의고사 기록을 서버(db, kv 컬렉션)에도 저장 — 브라우저 데이터를 지워도 복구, 다른 기기에서도 이어서 ===== */
-const KV_RE=/^m12-(rec|pl|mb|wk|hist|sel|flag|hl)-/;const KVQ=new Set();let kvT=null;
+const KV_RE=/^m12-(rec|pl|mb|wk|hist|sel|flag|hl|voca)-/;const KVQ=new Set();let kvT=null;
 const kvAt=()=>{try{return JSON.parse(localStorage.getItem('m12-kvat')||'{}')}catch(e){return{}}};
 function kvPut(k){try{if(!KV_RE.test(k))return;const m=kvAt();m[k]=Date.now();localStorage.setItem('m12-kvat',JSON.stringify(m));if(PADCLOUD.db){KVQ.add(k);clearTimeout(kvT);kvT=setTimeout(kvFlush,3000)}}catch(e){}}
 async function kvFlush(){const db=PADCLOUD.db;if(!db)return;const ks=[...KVQ];KVQ.clear();
@@ -6165,8 +6167,8 @@ function setSubject(id){CUR=id;OV=null;document.documentElement.dataset.s=id;con
  $('#hinfo').textContent=`${s.book} · ${T.length}개 유형`;ddBadge();
  $('#presets').innerHTML='<span>빠른 선택</span>'+s.presets.map((p,i)=>`<button class="chip" data-pre="${i}">${p[0]}</button>`).join('')+(tbkOk()?'<button class="chip" data-tbk="open">📕 교과서 보기</button>':'')+'<button class="chip" data-pre="none">전체 해제</button><p class="muted" style="margin:6px 0 0;width:100%;font-size:12.5px">단원 이름을 누르면 그 단원 전체가 선택·해제되고, 소단원은 하나씩 눌러 고를 수 있습니다.</p>';
  P.n=0;P.ok=0;P.last=null;renderScope();newPractice();E=null;{const pl=examPlan();SA_N=pl.sa;makeExam(2612,pl.count,null,null,{save:false})}
- const wOn=eeHas(),eOn=essHas(),nOn=ntHas();$('#tabWords').hidden=!wOn;$('#tabEssay').hidden=!eOn;$('#tabNote').hidden=!nOn;{const tb=document.querySelector('.tabs'),n=5+wOn+eOn+nOn;tb.classList.toggle('six',n>=6);tb.classList.toggle('seven',n>=7);tb.style.gridTemplateColumns=n>5?`repeat(${n},1fr)`:''}W.test=null;W.les=null;
- const tab=LS.get('m12-tab','practice');if(['words','essay','note','jokbo'].includes(tab))show(tab);if(tab==='review')renderReview();if(tab==='stats')renderStats();onSubject(id);setTimeout(padFit,150)}
+ const wOn=eeHas(),eOn=essHas(),nOn=ntHas(),vOn=kvHas();$('#tabVoca').hidden=!vOn;KV.q=null;KV.deck='all';$('#tabWords').hidden=!wOn;$('#tabEssay').hidden=!eOn;$('#tabNote').hidden=!nOn;{const tb=document.querySelector('.tabs'),n=5+wOn+eOn+nOn+vOn;tb.classList.toggle('six',n>=6);tb.classList.toggle('seven',n>=7);tb.style.gridTemplateColumns=n>5?`repeat(${n},1fr)`:''}W.test=null;W.les=null;
+ const tab=LS.get('m12-tab','practice');if(['words','voca','essay','note','jokbo'].includes(tab))show(tab);if(tab==='review')renderReview();if(tab==='stats')renderStats();onSubject(id);setTimeout(padFit,150)}
 function renderSem(){const [g,t,ey]=SEMNAME[SEM];$('#eyebrow').textContent=ey;$('#htitle').textContent=`${g} ${t} 문제은행`;
  $('#sems').innerHTML=Object.keys(SEMS).filter(k=>Object.keys(SEMS[k]).length).map(k=>`<button data-sem="${k}" aria-pressed="${k===SEM}">${SEMNAME[k][0]} ${SEMNAME[k][1]}</button>`).join('')+(FINAL_RANGE[SEM]?`<button data-final aria-pressed="${finalOn()}" title="기말고사 시험 범위의 단원만 출제">📌 기말 범위</button>`:'');
  $('#subj').innerHTML=ORDER.filter(k=>SJ[k]).map(k=>`<button data-sub="${k}" aria-pressed="false">${SJ[k].name}</button>`).join('')}
@@ -7747,10 +7749,126 @@ async function eePdf(kind,btn){if(_pdfBusy)return;_pdfBusy=true;const lb=btn&&bt
  catch(e){pdfToast('PDF를 만들지 못했습니다: '+(e&&e.message||e))}
  finally{if(host)host.remove();_pdfBusy=false;if(btn){btn.disabled=false;btn.textContent=lb}}}
 
+/* ===== 국어 어휘 (중1-2 · 자체 제작 뜻풀이·예문) · 간격 반복: 틀린 낱말은 1일 → 3일 → 7일 뒤 다시 ===== */
+/* 낱말 묶음: [낱말, 뜻, 예문(___)] · 헷갈리는 말: [정답, 뜻, 예문(___), 헷갈리는 말] */
+const KV_DECKS=[
+['u1','1단원 갈등·토의',[
+['갈등','생각이나 처지가 달라 서로 부딪치는 상태','진로 문제로 주인공과 아버지 사이에 ___이(가) 생겼다.'],
+['내적 갈등','한 인물의 마음속에서 일어나는 다툼','사실대로 말할지 혼자 망설이는 것은 ___이다.'],
+['외적 갈등','인물과 그 바깥의 대상 사이에서 일어나는 다툼','두 친구가 말다툼하는 장면에는 ___이(가) 나타난다.'],
+['토의','여럿이 의견을 나누어 가장 좋은 해결 방법을 찾는 말하기','급식 잔반을 줄일 방법을 찾으려고 ___를 열었다.'],
+['합의','서로의 의견이 하나로 모임','긴 이야기 끝에 청소 순서에 ___했다.'],
+['쟁점','서로 다투는 중심이 되는 점','이번 논의의 ___은(는) 휴대 전화를 걷을지 말지이다.'],
+['사회자','토의의 순서를 이끌고 발언 기회를 나누어 주는 사람','___가 다음 발언자를 정해 주었다.'],
+['대안','어떤 문제를 해결할 다른 방안','반대만 하지 말고 ___도 함께 내 보자.']]],
+['u2','2단원 요약·주장',[
+['요약','글의 중요한 내용만 간추림','긴 설명문을 세 문장으로 ___했다.'],
+['중심 문장','문단에서 핵심 생각이 담긴 문장','이 문단은 첫 문장이 ___이다.'],
+['뒷받침 문장','중심 생각을 자세히 풀거나 예를 드는 문장','예를 든 부분은 ___이다.'],
+['주장','자기 의견을 굳게 내세움','글쓴이의 ___은(는) 일회용품을 줄이자는 것이다.'],
+['근거','주장이 옳음을 받쳐 주는 까닭이나 자료','설문 결과를 ___(으)로 들었다.'],
+['타당성','이치에 맞아 옳다고 볼 수 있는 성질','근거와 주장이 잘 이어지는지 ___을(를) 따져 보자.'],
+['설득','상대가 내 뜻을 받아들이도록 이끎','자료를 보여 주며 친구를 ___했다.'],
+['개요','글을 쓰기 전에 뼈대를 간단히 짠 것','서론, 본론, 결론의 ___부터 짰다.']]],
+['u3','3단원 단어의 세계',[
+['단일어','어근 하나로만 이루어진 단어','‘하늘’은 더 나눌 수 없는 ___이다.'],
+['합성어','어근과 어근이 합쳐진 단어','‘손’과 ‘목’이 합쳐진 ‘손목’은 ___이다.'],
+['파생어','어근에 접사가 붙은 단어','‘풋사과’는 ‘풋-’이 붙은 ___이다.'],
+['어근','단어에서 실질적인 뜻을 나타내는 중심 부분','‘맨손’의 ___은(는) ‘손’이다.'],
+['접사','어근에 붙어 뜻을 더하거나 품사를 바꾸는 부분','‘덧신’의 ‘덧-’은 ___이다.'],
+['방언','지역이나 집단에 따라 다르게 쓰는 말','‘정구지’는 ‘부추’를 이르는 지역 ___이다.'],
+['은어','어떤 집단이 남이 알아듣지 못하게 쓰는 말','상인끼리만 통하는 숫자 말은 ___이다.'],
+['전문어','특정 분야에서 일을 정확히 하려고 쓰는 말','의사들이 쓰는 의학 용어는 ___이다.']]],
+['u4','4단원 소통·매체',[
+['매체','정보나 생각을 전달하는 수단','신문과 방송은 대표적인 ___이다.'],
+['누리 소통망','온라인에서 사람들이 관계를 맺고 소통하는 서비스','___에 올린 글은 순식간에 퍼질 수 있다.'],
+['저작권','창작물을 만든 사람이 가지는 권리','남의 사진을 허락 없이 쓰면 ___을(를) 침해할 수 있다.'],
+['출처','자료나 말이 나온 곳','통계를 쓸 때는 ___을(를) 밝혀야 한다.'],
+['경청','귀를 기울여 주의 깊게 들음','친구의 말을 끝까지 ___했다.'],
+['공감','남의 감정이나 생각을 함께 느낌','“속상했겠다.” 하고 ___해 주었다.'],
+['배려','도와주거나 보살피려고 마음을 씀','듣는 사람을 ___해 쉬운 말로 설명했다.'],
+['비난','남의 잘못이나 흠을 나쁘게 말함','“너 때문이야.”는 상대를 ___하는 말이다.']]],
+['cf','헷갈리는 말',[
+['가리켰다','손가락 등으로 방향·대상을 알림','손가락으로 북쪽을 ___.','가르쳤다'],
+['가르쳤다','지식이나 기술을 알려 줌','언니가 나에게 자전거 타는 법을 ___.','가리켰다'],
+['다르다','서로 같지 않다','내 생각은 너와 ___.','틀리다'],
+['틀리다','답이나 사실이 맞지 않다','계산해 보니 3번의 답이 ___.','다르다'],
+['잊어버렸다','기억하지 못하게 되었다','약속 시간을 깜빡 ___.','잃어버렸다'],
+['잃어버렸다','가지고 있던 물건이 없어졌다','버스에서 우산을 ___.','잊어버렸다'],
+['바라','어떤 일이 이루어지기를 원하다','네가 꼭 합격하길 ___.','바래'],
+['작다','길이·부피가 보통보다 덜하다','동생은 나보다 키가 ___.','적다'],
+['적다','수량이 일정한 기준에 못 미치다','올해는 비의 양이 ___.','작다'],
+['반드시','틀림없이 꼭','약속은 ___ 지켜야 한다.','반듯이'],
+['반듯이','비뚤어지지 않고 바르게','허리를 ___ 펴고 앉아라.','반드시'],
+['맞혔다','문제의 정답을 골라냈다','어려운 수수께끼를 ___.','맞췄다']]],
+['id','속담·관용어',[
+['발이 넓다','아는 사람이 많다','민수는 ___(는) 말을 들을 만큼 친구가 많다.'],
+['손이 크다','씀씀이가 후하고 크다','할머니는 ___(는) 분이라 음식을 늘 푸짐하게 하신다.'],
+['귀가 얇다','남의 말을 쉽게 믿는다','광고만 보면 사는 걸 보니 너는 참 ___.'],
+['입이 무겁다','비밀을 잘 지킨다','지우는 ___(는) 친구라 비밀을 말해도 된다.'],
+['눈코 뜰 새 없다','정신 못 차리게 바쁘다','축제 준비로 ___.'],
+['가는 말이 고와야 오는 말이 곱다','내가 남에게 좋게 해야 남도 내게 좋게 한다','“___”(더)니, 먼저 상냥하게 말하자.'],
+['소 잃고 외양간 고친다','일이 잘못된 뒤에야 대비해도 소용없다','“___”(더)니, 파일이 날아간 뒤에 저장 습관을 들였다.'],
+['티끌 모아 태산','작은 것도 모이면 큰 것이 된다','“___”(이)라고, 동전을 모았더니 꽤 큰돈이 되었다.'],
+['우물 안 개구리','넓은 세상을 모르는 사람','대회에 나가 보니 내가 ___였다.'],
+['등잔 밑이 어둡다','가까이 있는 것을 오히려 잘 모른다','“___”(더)니, 찾던 안경이 머리 위에 있었다.']]],
+['hj','학습 도구어',[
+['비교','둘 이상의 공통점을 견주어 살핌','두 시의 비슷한 점을 ___해 보자.'],
+['대조','둘 이상의 차이점을 견주어 살핌','도시와 농촌의 다른 점을 ___했다.'],
+['분석','얽힌 것을 요소로 나누어 살핌','단어의 짜임을 어근과 접사로 ___했다.'],
+['추론','알고 있는 것을 바탕으로 다른 것을 미루어 생각함','인물의 말투로 성격을 ___했다.'],
+['유추','비슷한 점에 기대어 다른 것도 그러하리라 짐작함','심장을 펌프에 빗대어 그 기능을 ___했다.'],
+['예측','앞일을 미리 헤아려 짐작함','제목을 보고 글의 내용을 ___했다.'],
+['관점','사물을 바라보는 태도나 방향','같은 사건도 ___에 따라 다르게 보인다.'],
+['맥락','말이나 일이 이어지는 앞뒤 흐름','낱말의 뜻은 ___ 속에서 파악해야 한다.'],
+['의도','무엇을 하려는 생각이나 계획','글쓴이의 ___을(를) 생각하며 읽었다.'],
+['평가','가치나 수준을 따져 판단함','근거가 믿을 만한지 ___해 보자.']]]];
+const KV_GAP=[0,1,3,7],KV_N=10;
+const KV={deck:'all',q:null,i:0,pick:null,ok:0,total:0};
+const kvHas=()=>CUR==='kor'&&SEM==='1-2';
+const kvKey=()=>'m12-voca-'+SEM;
+const kvDay=(n=0)=>{const d=new Date();d.setDate(d.getDate()+n);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const kvAll=deck=>KV_DECKS.filter(d=>deck==='all'||d[0]===deck).flatMap(d=>d[2].map(x=>({d:d[0],w:x[0],m:x[1],s:x[2],alt:x[3]})));
+/* 기록 r[낱말] = {b: 복습 단계(1~3, 0=익힘), due: 다시 풀 날} */
+function kvMark(w,ok){const r=LS.get(kvKey(),{}),x=r[w],today=kvDay();
+ if(!ok)r[w]={b:1,due:kvDay(KV_GAP[1])};
+ else if(!x)r[w]={b:0};
+ else if(x.b&&x.due<=today){const b=x.b+1;r[w]=b<KV_GAP.length?{b,due:kvDay(KV_GAP[b])}:{b:0}}
+ LS.set(kvKey(),r)}
+function kvStat(deck){const r=LS.get(kvKey(),{}),today=kvDay(),all=kvAll(deck);
+ return{all,due:all.filter(x=>r[x.w]&&r[x.w].b&&r[x.w].due<=today),fresh:all.filter(x=>!r[x.w]),wait:all.filter(x=>r[x.w]&&r[x.w].b&&r[x.w].due>today),done:all.filter(x=>r[x.w]&&!r[x.w].b)}}
+function kvQ(x,R){const pool=kvAll(x.d).filter(y=>y.w!==x.w),kind=x.alt?'blank':R.pick(['mean','word','blank']);
+ const ans=kind==='mean'?x.m:x.w;
+ const opts=R.shuffle([ans,...(x.alt?[x.alt]:R.shuffle(pool).slice(0,3).map(y=>kind==='mean'?y.m:y.w))]);
+ const q=kind==='mean'?`‘<b>${x.w}</b>’의 뜻으로 알맞은 것은?`:kind==='word'?`다음 뜻에 해당하는 말은?<br><b>${x.m}</b>`:`빈칸에 알맞은 말은?<br><b>${x.s.replace('___','<span class="wbk"></span>')}</b>`;
+ return{x,q,opts,ans}}
+/* 복습할 낱말 먼저, 남는 자리는 새 낱말, 그래도 없으면 익힌 낱말 */
+function kvStart(){const R=mkR(Date.now()),t=kvStat(KV.deck);let list=[...R.shuffle(t.due),...R.shuffle(t.fresh)].slice(0,KV_N);if(!list.length)list=R.shuffle([...t.done,...t.wait]).slice(0,KV_N);
+ KV.q=list.map(x=>kvQ(x,R));KV.i=0;KV.pick=null;KV.ok=0;KV.total=list.length;renderVoca()}
+function renderVoca(){const v=$('#v-voca');if(!kvHas()){v.innerHTML='';return}
+ const t=kvStat(KV.deck),chip=(id,name)=>`<button class="chip ${KV.deck===id?'on':''}" data-kvd="${id}">${name}<small>${kvAll(id).length}</small></button>`;
+ let h=`<div class="bar" style="flex-wrap:wrap;gap:6px">${chip('all','전체')}${KV_DECKS.map(d=>chip(d[0],d[1])).join('')}</div>
+ <p class="muted">오늘 복습 <b>${t.due.length}</b> · 새 낱말 <b>${t.fresh.length}</b> · 복습 대기 <b>${t.wait.length}</b> · 익힘 <b>${t.done.length}</b><br>틀린 낱말은 1일 → 3일 → 7일 뒤에 다시 나옵니다.</p>`;
+ const q=KV.q&&KV.q[KV.i];
+ if(q){const done=KV.pick!==null;
+  h+=`<div class="nt" style="padding:14px"><p class="muted">${Math.min(KV.i+1,KV.total)} / ${KV.q.length}</p><p>${q.q}</p>${q.opts.map((o,i)=>`<button class="opt ${done&&o===q.ans?'ok':done&&KV.pick===i?'no':''}" data-kvo="${i}" ${done?'disabled':''}><span class="bub">${i+1}</span><span>${o}</span></button>`).join('')}
+  ${done?`<p><b>${q.opts[KV.pick]===q.ans?'정답':'오답'}</b> · ${q.x.w}: ${q.x.m}<br>${q.x.s.replace('___',`<b>${q.x.w}</b>`)}</p><button class="btn pri" data-kva="next">다음</button>`:''}</div>`}
+ else h+=(KV.q?`<p><b>${KV.total}문제 중 ${KV.ok}문제를 처음에 맞혔습니다.</b></p>`:'')+`<button class="btn pri" data-kva="start">${KV.q?'다시 시작':'시작'} (${KV_N}문제)</button>
+  <div class="list" style="margin-top:12px">${t.all.map(x=>`<div class="row"><div class="t"><b>${x.w}</b><p>${x.m}</p></div></div>`).join('')}</div>`;
+ v.innerHTML=h}
+$('#v-voca').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.kvd){KV.deck=d.kvd;KV.q=null;renderVoca()}
+ else if(d.kva==='start')kvStart();
+ else if(d.kva==='next'){KV.i++;KV.pick=null;renderVoca()}
+ else if(d.kvo!=null&&KV.pick===null){const q=KV.q[KV.i];KV.pick=+d.kvo;const ok=q.opts[KV.pick]===q.ans;
+  /* 틀린 낱말은 이번 회차 끝에 한 번 더. 다시 푼 것은 일정·점수에 넣지 않는다 */
+  if(!q.again){kvMark(q.x.w,ok);if(ok)KV.ok++;else KV.q.push({...kvQ(q.x,mkR(Date.now())),again:true})}
+  renderVoca()}});
+
 /* ===== 탭 ===== */
 function show(tab){if(tab!=='practice')document.documentElement.classList.remove('padlock');document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab));
- if(tab==='words'&&!eeHas())tab='practice';if(tab==='essay'&&!essHas())tab='practice';if(tab==='note'&&!ntHas())tab='practice';document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab));
- if(tab!=='words'&&typeof txStop==='function')txStop();['practice','exam','jokbo','review','stats','words','essay','note'].forEach(t=>$('#v-'+t).hidden=t!==tab);if(tab==='words')renderWords();if(tab==='essay')renderEssay();if(tab==='note')renderNote();if(tab==='jokbo')renderJokbo();{const sc=$('#scope');if(tab==='note'&&!NO.inNote){NO.scOpen=sc.open;sc.open=false}if(tab!=='note'&&NO.inNote)sc.open=NO.scOpen!==false;NO.inNote=tab==='note';sc.hidden=!(tab==='practice'||tab==='exam'||tab==='essay'||tab==='note')}
+ if(tab==='words'&&!eeHas())tab='practice';if(tab==='voca'&&!kvHas())tab='practice';if(tab==='essay'&&!essHas())tab='practice';if(tab==='note'&&!ntHas())tab='practice';document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab));
+ if(tab!=='words'&&typeof txStop==='function')txStop();['practice','exam','jokbo','review','stats','words','voca','essay','note'].forEach(t=>$('#v-'+t).hidden=t!==tab);if(tab==='words')renderWords();if(tab==='voca')renderVoca();if(tab==='essay')renderEssay();if(tab==='note')renderNote();if(tab==='jokbo')renderJokbo();{const sc=$('#scope');if(tab==='note'&&!NO.inNote){NO.scOpen=sc.open;sc.open=false}if(tab!=='note'&&NO.inNote)sc.open=NO.scOpen!==false;NO.inNote=tab==='note';sc.hidden=!(tab==='practice'||tab==='exam'||tab==='essay'||tab==='note')}
  if(tab==='review')renderReview();if(tab==='stats'){confirmReset=false;renderStats()}LS.set('m12-tab',tab);if(tab==='practice')setTimeout(padFit,120)}
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)show(b.dataset.tab)});
 
