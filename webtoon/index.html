@@ -50,6 +50,15 @@
   #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1d2330;color:#fff;border-radius:10px;padding:8px 12px;display:none;gap:10px;align-items:center;z-index:9;white-space:nowrap}
   #toast button{color:#1d2330;padding:3px 9px}
   input[type=file]{display:none}
+  .box{background:#fff;border:1px solid #d8dce3;border-radius:12px;padding:0 12px;margin-bottom:14px}
+  .box[open]{padding-bottom:12px}
+  #story{min-height:180px;margin-bottom:8px}
+  .who{border-top:1px solid #e1e4ea;padding:10px 0;display:grid;gap:8px}
+  .slot{display:grid;justify-items:center;gap:4px;font-size:12px;color:#5b6475}
+  .slot .file{width:76px;height:76px;padding:4px;overflow:hidden}
+  .slot img{max-width:100%;max-height:100%}
+  .row .check{display:inline-flex;gap:6px;align-items:center;min-height:44px}
+  .row .check input{width:22px;height:22px}
   @media(min-width:760px){
     .view{position:sticky;top:calc(var(--head,101px) + 8px)}
     .view canvas{width:auto;max-width:100%;max-height:calc(100vh - var(--head,101px) - 24px);margin:0 auto}
@@ -83,6 +92,17 @@
 <main>
   <section id="edit">
     <p class="hint">작품은 이 기기의 브라우저에만 저장됩니다. 지워질 수 있으니 작업을 마치면 <b>백업</b>을 눌러 파일로 보관하세요. 손가락으로는 말풍선을 <b>한 번 눌러 고른 뒤</b> 끌어 옮깁니다(마우스·펜은 바로 끌기).</p>
+    <details class="box" id="storyBox">
+      <summary>이야기로 웹툰 만들기</summary>
+      <textarea id="story" aria-label="이야기" placeholder="[교실] 방과 후, 창밖으로 노을이 진다.&#10;민준: 아직 안 갔어?&#10;수아: (놀람) 깜짝이야!&#10;&#10;수아는 웃으며 말했다. &quot;같이 가자.&quot;"></textarea>
+      <p class="hint"><b>[장소]</b> 배경 · <b>이름: 대사</b> 말풍선 · <b>(놀람)</b> 웃음·화남·울음 표정 · <b>(생각)</b> 생각 풍선 · <b>빈 줄</b> 다음 컷. 새 이름과 장소는 자동으로 등록됩니다.</p>
+      <div class="row"><button id="make" class="primary">웹툰 만들기</button><label class="check"><input type="checkbox" id="narrate" checked>지문을 설명 상자로 넣기</label></div>
+    </details>
+    <details class="box" id="libBox">
+      <summary>인물·배경</summary>
+      <div id="library"></div>
+      <div class="row"><button id="addChar">+ 인물</button><button id="addPlace">+ 배경</button><label class="check"><input type="checkbox" id="unwhite" checked>인물 그림의 흰 바탕 지우기</label></div>
+    </details>
     <div id="panels"></div>
     <button id="addPanel" class="primary">+ 컷 추가</button>
   </section>
@@ -100,12 +120,25 @@ const TYPES = [['say', '일반'], ['think', '생각'], ['shout', '외침'], ['no
 const TAILS = [['dl', '꼬리 ↙'], ['d', '꼬리 ↓'], ['dr', '꼬리 ↘'], ['ul', '꼬리 ↖'], ['ur', '꼬리 ↗'], ['none', '꼬리 없음']];
 const MEMO = [['intent', '이 컷의 의도'], ['emotion', '인물의 감정'], ['info', '독자가 알아야 할 것'], ['next', '다음 컷으로 넘어가는 이유']];
 
+const FACES = ['기본', '웃음', '놀람', '화남', '울음'];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const $ = s => document.querySelector(s);
 const newBubble = () => ({ id: uid(), speaker: '', text: '', type: 'say', x: .5, y: .18, w: .5, tail: 'dl' });
-const newPanel = () => ({ id: uid(), desc: '', intent: '', emotion: '', info: '', next: '', height: 800, gap: 120, img: null, fit: 'cover', bubbles: [] });
+const newPanel = () => ({ id: uid(), desc: '', intent: '', emotion: '', info: '', next: '', height: 800, gap: 120, img: null, fit: 'cover', place: null, cast: [], bubbles: [] });
 const newEpisode = n => ({ id: uid(), title: n + '화', panels: [newPanel()] });
-const newProject = () => ({ v: 1, title: '', episodes: [newEpisode(1)] });
+const newProject = () => ({ v: 1, title: '', chars: [], places: [], episodes: [newEpisode(1)] });
+// 이전 버전에서 저장한 작품에는 없는 항목을 채운다.
+function upgrade(proj) {
+  proj.chars ||= []; proj.places ||= [];
+  for (const e of proj.episodes) for (const p of e.panels) { p.cast ||= []; p.place ||= null; }
+  return proj;
+}
+// 작품이 쓰는 그림을 모두 훑는다. 함수가 돌려준 값으로 바꿔 넣는다.
+function eachImage(proj, fn) {
+  for (const e of proj.episodes) for (const p of e.panels) if (p.img) p.img = fn(p.img);
+  for (const c of proj.chars || []) for (const f of Object.keys(c.faces)) c.faces[f] = fn(c.faces[f]);
+  for (const l of proj.places || []) if (l.img) l.img = fn(l.img);
+}
 
 let project, epIdx = 0, selected = null, db;
 let rev = 0;                 // 이 화면이 불러온(저장한) 판 번호
@@ -188,7 +221,7 @@ async function sync() {
   await loadImages(latest);
   if (at !== edits) return;
   const epId = episode().id;
-  project = latest; rev = cur;
+  project = upgrade(latest); rev = cur;
   epIdx = Math.max(0, project.episodes.findIndex(e => e.id === epId));
   drag = null; undoFn = null; $('#toast').style.display = 'none';
   $('#title').value = project.title;
@@ -200,6 +233,11 @@ async function putImage(id, blob) {
   t.objectStore('img').put(blob, id);
   await done(t);
   images.set(id, { blob, el });
+}
+const thumbs = new Map();
+function thumb(id) {
+  if (!thumbs.has(id)) thumbs.set(id, URL.createObjectURL(images.get(id).blob));
+  return thumbs.get(id);
 }
 function loadImage(blob) {
   return new Promise((ok, no) => {
@@ -220,6 +258,40 @@ async function shrink(file) {
   g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
   g.drawImage(el, 0, 0, c.width, c.height);
   return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('그림 변환 실패')), 'image/jpeg', .9));
+}
+
+// 흰 종이에 그린 인물은 가장자리에서 이어진 흰색만 지워 선 안쪽의 흰색은 남긴다.
+async function cutout(file, removeWhite) {
+  const el = await loadImage(file);
+  const k = Math.min(1, 1200 / Math.max(el.naturalWidth, el.naturalHeight));
+  const w = Math.max(1, Math.round(el.naturalWidth * k)), h = Math.max(1, Math.round(el.naturalHeight * k));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.drawImage(el, 0, 0, w, h);
+  const img = g.getImageData(0, 0, w, h), d = img.data;
+  const white = i => d[i * 4 + 3] > 200 && d[i * 4] > 232 && d[i * 4 + 1] > 232 && d[i * 4 + 2] > 232;
+  if (removeWhite && [0, w - 1, (h - 1) * w, h * w - 1].filter(white).length >= 3) {
+    const seen = new Uint8Array(w * h), todo = [];
+    const push = i => { if (!seen[i] && white(i)) { seen[i] = 1; todo.push(i); } };
+    for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+    for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+    while (todo.length) {
+      const i = todo.pop(), x = i % w;
+      d[i * 4 + 3] = 0;
+      if (x > 0) push(i - 1);
+      if (x < w - 1) push(i + 1);
+      if (i >= w) push(i - w);
+      if (i < w * (h - 1)) push(i + w);
+    }
+    g.putImageData(img, 0, 0);
+  }
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 8) {
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = y;
+  }
+  if (x1 < 0) throw new Error('빈 그림입니다');
+  const out = document.createElement('canvas'); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+  out.getContext('2d').drawImage(c, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+  return new Promise((ok, no) => out.toBlob(b => b ? ok(b) : no(new Error('그림 변환 실패')), 'image/png'));
 }
 
 /* ===== 그리기: 편집·미리보기·PNG 가 같은 함수를 쓴다 ===== */
@@ -321,19 +393,51 @@ function drawBubble(g, b, H) {
   L.lines.forEach((l, i) => g.fillText(l, L.x, L.y + (i - (L.lines.length - 1) / 2) * L.lh));
   return L;
 }
+// 컷에 나오는 인물. 늘 등록한 순서로 왼쪽부터 세워 컷마다 자리가 바뀌지 않게 한다.
+function castOf(p) {
+  return project.chars.flatMap(c => { const m = p.cast.find(x => x.c === c.id); return m ? [{ char: c, face: m.face }] : []; });
+}
+const seat = (i, n) => n === 1 ? .5 : n === 2 ? [.27, .73][i] : .12 + .76 * i / (n - 1);
+function drawPerson(g, { char, face }, at, n, H) {
+  const maxW = W * (n === 1 ? .7 : .96 / n), maxH = H * .55, x = at * W;
+  const it = images.get(char.faces[face] || char.faces['기본'] || Object.values(char.faces)[0]);
+  if (it) {
+    const k = Math.min(maxW / it.el.naturalWidth, maxH / it.el.naturalHeight), w = it.el.naturalWidth * k, h = it.el.naturalHeight * k;
+    g.drawImage(it.el, x - w / 2, H - h, w, h);
+    return;
+  }
+  // 그림이 아직 없는 인물은 이름표를 단 그림자로 세운다.
+  const r = Math.min(maxW * .3, 80), top = H - maxH * .8;
+  g.fillStyle = '#c3c9d4';
+  g.beginPath(); g.arc(x, top + r, r, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(x, H, r * 1.6, H - top - r * 2.1, 0, Math.PI, Math.PI * 2); g.fill();
+  g.fillStyle = '#1d2330'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 30px ${FONT}`;
+  g.fillText(face === '기본' ? char.name : `${char.name} (${face})`, x, H - 60);
+}
 // 캔버스의 (0, top) 위치에 컷 하나를 그린다.
 function drawPanel(g, p, top, number) {
   const H = p.height;
   g.save();
   g.translate(0, top);
   g.beginPath(); g.rect(0, 0, W, H); g.clip();
-  const img = p.img && images.get(p.img);
-  g.fillStyle = img ? '#fff' : '#f3f4f7'; g.fillRect(0, 0, W, H);
-  if (img) {
-    const el = img.el, pick = p.fit === 'contain' ? Math.min : Math.max;
+  const own = p.img && images.get(p.img);
+  const place = !own && project.places.find(l => l.id === p.place);
+  const scene = place && place.img && images.get(place.img);
+  const cast = own ? [] : castOf(p);
+  g.fillStyle = own || scene ? '#fff' : '#f3f4f7'; g.fillRect(0, 0, W, H);
+  const cover = (el, pick) => {
     const k = pick(W / el.naturalWidth, H / el.naturalHeight), w = el.naturalWidth * k, h = el.naturalHeight * k;
     g.drawImage(el, (W - w) / 2, (H - h) / 2, w, h);
-  } else {
+  };
+  if (own) cover(own.el, p.fit === 'contain' ? Math.min : Math.max);
+  else if (scene) cover(scene.el, Math.max);
+  else if (place) {
+    g.fillStyle = '#9aa2b1'; g.textAlign = 'right'; g.textBaseline = 'bottom'; g.font = `600 28px ${FONT}`;
+    g.fillText(place.name, W - 20, H - 16);
+  }
+  cast.forEach((m, i) => drawPerson(g, m, seat(i, cast.length), cast.length, H));
+  // 그림이 없는 컷은 장면 설명을 보여 준다. 같은 글이 설명 상자에 있으면 겹쳐 쓰지 않는다.
+  if (!own && !scene && !cast.length && !p.bubbles.some(b => b.type === 'note' && b.text === p.desc)) {
     g.fillStyle = '#6b7385'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = `500 30px ${FONT}`;
     const lines = wrap(g, p.desc || (number ? `컷 ${number} — 장면 설명을 적어 주세요` : ''), W - 120);
@@ -369,6 +473,162 @@ function redraw(p) {
     const b = p.bubbles.find(x => x.id === n.dataset.warn);
     if (b) n.textContent = warning(b, p.height);
   }
+}
+
+/* ===== 이야기를 컷으로 ===== */
+const names = c => c.name.split(',').map(x => x.trim()).filter(Boolean);
+const SPEAK = /^([^\s:：()\[\]"“”'‘’]{1,8})\s*(\([^)]*\))?\s*[:：]\s*(.*)$/;
+const NARRATOR = /^(내레이션|나레이션|지문|설명|효과음)$/;
+const FEELINGS = [['놀람', /놀라|놀랐|놀란|놀람|깜짝|당황/], ['웃음', /웃|미소|기뻐|기쁜|신나|신났/], ['화남', /화남|화가 |화를 |화난|화냈|짜증|노려/], ['울음', /울음|울었|울며|울먹|우는|눈물|훌쩍|슬퍼|슬픈/]];
+const feeling = text => FEELINGS.find(([, re]) => re.test(text))?.[0];
+
+// 글을 컷 목록으로 바꾼다. 처음 보는 이름과 장소는 proj 에 등록한다.
+function parseStory(text, proj, narrate) {
+  const added = { chars: [], places: [] };
+  const findChar = n => proj.chars.find(c => names(c).includes(n));
+  const lines = text.split('\n').map(l => l.trim());
+  for (const l of lines) {
+    const m = l.replace(/^\[[^\]]*\]\s*/, '').match(SPEAK);
+    if (m && !NARRATOR.test(m[1]) && !/^\d+$/.test(m[1]) && !findChar(m[1])) { const c = { id: uid(), name: m[1], faces: {} }; proj.chars.push(c); added.chars.push(c); }
+  }
+  const panels = [];
+  let cur = null, place = null, spoke = false;
+  const close = () => { cur = null; spoke = false; };
+  const panel = (bubbles = 0, people = []) => {
+    const full = cur && (cur.bubbles.length + bubbles > 2 || new Set([...cur.cast.map(m => m.c), ...people]).size > 3);
+    if (!cur || full) { cur = Object.assign(newPanel(), { place }); spoke = false; panels.push(cur); }
+    return cur;
+  };
+  const enter = (p, c, face) => {
+    const m = p.cast.find(x => x.c === c.id);
+    if (!m) { if (p.cast.length < 3) p.cast.push({ c: c.id, face: face || '기본' }); }
+    else if (face) m.face = face;
+  };
+  const say = (who, words, type, face) => {
+    const c = who && findChar(who), p = panel(1, c ? [c.id] : []);
+    if (c) enter(p, c, face);
+    p.bubbles.push(Object.assign(newBubble(), { speaker: who || '', text: words, type: type === 'say' && /!!/.test(words) ? 'shout' : type }));
+    spoke = true;
+  };
+  const describe = words => {
+    if (!words) return;
+    if (spoke) close();
+    // 이름이 나온 인물을 세운다. 표정은 '은·는·이·가'가 붙은 인물(없으면 먼저 나온 인물)에게 준다.
+    const seen = proj.chars.map(c => ({ c, n: names(c).find(n => words.includes(n)) })).filter(x => x.n)
+      .sort((a, b) => words.indexOf(a.n) - words.indexOf(b.n));
+    const main = seen.find(x => ['은', '는', '이', '가'].some(j => words.includes(x.n + j))) || seen[0];
+    const p = panel(narrate ? 1 : 0, seen.map(x => x.c.id));
+    for (const x of seen) enter(p, x.c, x === main ? feeling(words) : null);
+    p.desc = p.desc ? p.desc + ' ' + words : words;
+    if (narrate) p.bubbles.push(Object.assign(newBubble(), { text: words, type: 'note' }));
+  };
+  const unquote = t => t.replace(/^["“](.*)["”]$/, '$1');
+  for (let line of lines) {
+    if (!line) { close(); continue; }
+    const where = line.match(/^\[([^\]]+)\]\s*(.*)$/);
+    if (where) {
+      const name = where[1].trim();
+      let l = proj.places.find(x => x.name === name);
+      if (!l) { l = { id: uid(), name, img: null }; proj.places.push(l); added.places.push(l); }
+      if (panels.length && place !== l.id) panels[panels.length - 1].gap = 320;   // 장소가 바뀌면 여백을 넓게
+      place = l.id; close(); line = where[2];
+      if (!line) continue;
+    }
+    const m = line.match(SPEAK);
+    if (m && !/^\d+$/.test(m[1])) {
+      if (NARRATOR.test(m[1])) { if (spoke) close(); const p = panel(1); p.bubbles.push(Object.assign(newBubble(), { text: m[3], type: 'note' })); continue; }
+      let words = m[3], tags = m[2] || '';
+      const lead = words.match(/^(\([^)]*\))\s*/);
+      if (lead) { tags += lead[1]; words = words.slice(lead[0].length); }
+      const type = /생각|속으로|속마음/.test(tags) ? 'think' : /외침|소리/.test(tags) ? 'shout' : 'say';
+      say(m[1], unquote(words.trim()), type, feeling(tags));
+      continue;
+    }
+    // 지문 속 따옴표: "큰따옴표"는 대사, ‘작은따옴표’는 속마음
+    const quote = /["“]([^"“”]+)["”]|[‘']([^‘’']{2,})[’']/g;
+    const found = [...line.matchAll(quote)];
+    if (!found.length) { describe(line); continue; }
+    const rest = line.replace(quote, ' ').replace(/\s+/g, ' ').trim();
+    const mentioned = (part) => proj.chars.flatMap(c => names(c).map(n => [part.lastIndexOf(n), n])).filter(x => x[0] >= 0).sort((a, b) => b[0] - a[0])[0]?.[1];
+    describe(rest);
+    for (const q of found) say(mentioned(line.slice(0, q.index)) || mentioned(rest), q[1] || q[2], q[1] ? 'say' : 'think', feeling(rest));
+  }
+  for (const p of panels) arrange(p, proj);
+  return { panels, added };
+}
+// 말풍선을 위에서부터 읽는 순서로 쌓고, 말하는 사람 쪽에 꼬리를 단다.
+function arrange(p, proj) {
+  const cast = proj.chars.filter(c => p.cast.some(m => m.c === c.id));
+  let top = 24;
+  const tall = p.bubbles.map(b => {
+    const i = cast.findIndex(c => names(c).includes(b.speaker));
+    if (b.type === 'note') Object.assign(b, { x: .5, w: .7, tail: 'none' });
+    else {
+      const at = i < 0 ? .5 : seat(i, cast.length);
+      b.x = at + (.5 - at) * .3; b.w = .44;
+      b.tail = i < 0 ? 'none' : b.x > at + .02 ? 'dl' : b.x < at - .02 ? 'dr' : 'd';
+    }
+    const L = layout(measure, { ...b, y: .5 }, 1200), k = b.type === 'shout' ? 1.24 : b.type === 'think' ? 1.12 : 1;
+    const at = top + L.ry * k;
+    top = at + L.ry * k + 20;
+    return at;
+  });
+  p.height = cast.length && top > 800 * .48 ? 1200 : top > 760 ? 1200 : 800;
+  p.bubbles.forEach((b, i) => { b.y = Math.min(.92, tall[i] / p.height); });
+}
+function makeFromStory() {
+  const text = $('#story').value;
+  if (!text.trim()) return toast('이야기를 먼저 써 주세요');
+  const ep = episode(), before = [...ep.panels], chars = [...project.chars], places = [...project.places];
+  const { panels, added } = parseStory(text, project, $('#narrate').checked);
+  if (!panels.length) return toast('만들 컷이 없습니다');
+  const blank = p => !p.desc && !p.img && !p.bubbles.length && !p.cast.length && !p.place;
+  if (ep.panels.every(blank)) ep.panels.length = 0;
+  const first = ep.panels.length;
+  ep.panels.push(...panels);
+  $('#storyBox').open = false;
+  if (added.chars.length || added.places.length) $('#libBox').open = true;
+  changed();
+  $('#panels').children[first].scrollIntoView({ behavior: 'smooth' });
+  const news = [added.chars.length && `새 인물 ${added.chars.length}`, added.places.length && `새 배경 ${added.places.length}`].filter(Boolean).join(', ');
+  toast(`컷 ${panels.length}개를 만들었습니다${news ? ` (${news})` : ''}`, () => { ep.panels = before; project.chars = chars; project.places = places; changed(); });
+}
+
+/* ===== 인물·배경 목록 ===== */
+function upload(label, id, pick) {
+  const file = el('input', { type: 'file', accept: 'image/*', onchange: async () => {
+    if (!file.files[0]) return;
+    try { await pick(file.files[0]); changed(); } catch (e) { toast('그림을 올리지 못했습니다'); }
+  } });
+  const it = id && images.get(id);
+  return el('div', { className: 'slot' }, el('label', { className: 'file' }, it ? el('img', { src: thumb(id), alt: label }) : '+', file), el('span', { textContent: label }));
+}
+async function store(blob) { const id = uid(); await putImage(id, blob); return id; }
+function removeFrom(listName, item, what) {
+  const at = project[listName].indexOf(item);
+  project[listName].splice(at, 1); changed();
+  toast(`${what}을 지웠습니다`, () => { project[listName].splice(at, 0, item); changed(); });
+}
+function renderLibrary() {
+  const nameBox = (item, label) => {
+    const e = field('input', item.name, label, v => { item.name = v; });
+    e.className = 'grow'; e.style.width = 'auto'; e.onchange = () => renderPanels();
+    return e;
+  };
+  const current = (list, id) => project[list].find(x => x.id === id);
+  $('#library').replaceChildren(
+    ...project.chars.map(c => el('div', { className: 'who' },
+      el('div', { className: 'row' }, nameBox(c, '인물 이름 (별명은 쉼표로)'), el('button', { textContent: '삭제', className: 'del', onclick: () => removeFrom('chars', c, '인물') })),
+      el('div', { className: 'row' }, ...FACES.map(f => upload(f, c.faces[f], async file => {
+        const id = await store(await cutout(file, $('#unwhite').checked)), now = current('chars', c.id);
+        if (now) now.faces[f] = id;
+      }))))),
+    ...project.places.map(l => el('div', { className: 'who' },
+      el('div', { className: 'row' }, upload('배경', l.img, async file => {
+        const id = await store(await shrink(file)), now = current('places', l.id);
+        if (now) now.img = id;
+      }), nameBox(l, '배경 이름'), el('button', { textContent: '삭제', className: 'del', onclick: () => removeFrom('places', l, '배경') })))));
+  $('#libBox summary').textContent = `인물·배경 (${project.chars.length}·${project.places.length})`;
 }
 
 /* ===== 편집 화면 ===== */
@@ -416,6 +676,10 @@ function render() {
   $('#epUp').disabled = epIdx === 0;
   $('#epDown').disabled = epIdx === project.episodes.length - 1;
   $('#epDel').disabled = project.episodes.length === 1;
+  renderLibrary();
+  renderPanels();
+}
+function renderPanels() {
   views.clear();
   $('#panels').replaceChildren(...episode().panels.map(panelCard));
 }
@@ -482,6 +746,14 @@ function panelCard(p, i) {
       el('div', { className: 'row' },
         select(HEIGHTS, p.height, v => { p.height = +v; redraw(p); save(); }, '컷 높이'),
         select(GAPS, p.gap, v => { p.gap = +v; save(); }, '다음 컷까지 여백')),
+      !p.img && el('div', { className: 'row' },
+        project.places.length > 0 && select([['', '배경 없음'], ...project.places.map(l => [l.id, l.name])], p.place || '', v => { p.place = v || null; redraw(p); save(); }, '배경'),
+        ...castOf(p).flatMap(({ char, face }) => [
+          select(FACES.map(f => [f, `${names(char)[0] || '이름 없음'} · ${f}`]), face, v => { p.cast.find(m => m.c === char.id).face = v; redraw(p); save(); }, '표정'),
+          el('button', { textContent: '✕', title: `${char.name} 빼기`, onclick: () => { p.cast = p.cast.filter(m => m.c !== char.id); changed(); } })]),
+        project.chars.some(c => !p.cast.some(m => m.c === c.id)) && castOf(p).length < 3 && select(
+          [['', '+ 인물'], ...project.chars.filter(c => !p.cast.some(m => m.c === c.id)).map(c => [c.id, names(c)[0] || '이름 없음'])], '',
+          v => { if (v) { p.cast.push({ c: v, face: '기본' }); changed(); } }, '인물 추가')),
       el('div', { className: 'row' },
         el('label', { className: 'file' }, p.img ? '그림 바꾸기' : '내 그림 올리기', file),
         p.img && select([['cover', '꽉 채우기'], ['contain', '그림 전체 보이기']], p.fit, v => { p.fit = v; redraw(p); save(); }, '그림 맞춤'),
@@ -601,7 +873,7 @@ async function exportPNG() {
 }
 
 /* ===== 백업 · 복원 ===== */
-const usedImages = proj => new Set(proj.episodes.flatMap(e => e.panels.map(p => p.img)).filter(Boolean));
+const usedImages = proj => { const ids = new Set(); eachImage(proj, id => { ids.add(id); return id; }); return ids; };
 async function backup(proj = project, tag = '백업') {
   const imgs = {};
   await loadImages(proj);
@@ -619,10 +891,14 @@ function clean(data) {
   const num = (v, a, z, d) => Number.isFinite(v) ? Math.min(z, Math.max(a, v)) : d;
   const one = (v, list, d) => list.some(x => x[0] === v) ? v : d;
   const arr = v => Array.isArray(v) ? v : [];
-  return { v: 1, title: str(data.project.title), episodes: data.project.episodes.map((e, i) => {
+  const chars = arr(data.project.chars).map(c => ({ id: str(c.id) || uid(), name: str(c.name),
+    faces: Object.fromEntries(FACES.filter(f => str(c.faces?.[f])).map(f => [f, c.faces[f]])) }));
+  const places = arr(data.project.places).map(l => ({ id: str(l.id) || uid(), name: str(l.name), img: str(l.img) || null }));
+  return { v: 1, title: str(data.project.title), chars, places, episodes: data.project.episodes.map((e, i) => {
     const panels = arr(e.panels).map(p => ({
       id: uid(), desc: str(p.desc), intent: str(p.intent), emotion: str(p.emotion), info: str(p.info), next: str(p.next),
       height: one(p.height, HEIGHTS, 800), gap: one(p.gap, GAPS, 120), img: str(p.img) || null, fit: p.fit === 'contain' ? 'contain' : 'cover',
+      place: str(p.place) || null, cast: arr(p.cast).slice(0, 3).map(m => ({ c: str(m?.c), face: FACES.includes(m?.face) ? m.face : '기본' })),
       bubbles: arr(p.bubbles).map(b => ({ id: uid(), speaker: str(b.speaker), text: str(b.text), type: one(b.type, TYPES, 'say'),
         x: num(b.x, 0, 1, .5), y: num(b.y, 0, 1, .2), w: num(b.w, .25, .85, .5), tail: one(b.tail, TAILS, 'dl') }))
     }));
@@ -635,16 +911,13 @@ async function restore(file) {
     const data = JSON.parse(await file.text()), next = clean(data);
     if (!confirm('지금 작품을 지우고 백업 파일의 작품으로 바꿉니다. 계속할까요?')) return;
     const made = new Map();   // 백업 속 그림 이름 → 새 이름
-    for (const e of next.episodes) for (const p of e.panels) {
-      if (!p.img) continue;
-      if (made.has(p.img)) { p.img = made.get(p.img); continue; }
-      const url = data.images?.[p.img];
-      if (typeof url !== 'string' || !url.startsWith('data:image/')) { p.img = null; continue; }
-      const id = uid();
-      await putImage(id, await (await fetch(url)).blob());
-      made.set(p.img, id);
-      p.img = id;
+    for (const old of usedImages(next)) {
+      const url = data.images?.[old];
+      if (typeof url !== 'string' || !url.startsWith('data:image/')) continue;
+      made.set(old, await store(await (await fetch(url)).blob()));
     }
+    eachImage(next, old => made.get(old) || null);
+    for (const c of next.chars) for (const f of FACES) if (!c.faces[f]) delete c.faces[f];
     project = next; epIdx = 0; $('#title').value = project.title;
     changed(); await flush(); toast('복원했습니다');
   } catch (e) { toast('복원 실패: ' + e.message); }
@@ -671,6 +944,10 @@ $('#pvBtn').onclick = () => {
   scrollTo(0, 0);
 };
 $('#pngBtn').onclick = exportPNG;
+$('#make').onclick = makeFromStory;
+$('#story').oninput = e => { try { localStorage.setItem('webtoon-story', e.target.value); } catch (x) { /* 저장 공간이 없어도 입력은 계속한다 */ } };
+$('#addChar').onclick = () => { project.chars.push({ id: uid(), name: '', faces: {} }); changed(); };
+$('#addPlace').onclick = () => { project.places.push({ id: uid(), name: '', img: null }); changed(); };
 $('#backupBtn').onclick = () => backup();
 $('#loadLatest').onclick = async () => {
   await flush();                       // 이 화면 내용을 보관한 다음에 바꾼다
@@ -698,7 +975,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { if 
     db = await openDB();
     const kv = db.transaction('kv').objectStore('kv');
     const [saved, savedRev = 0, kept = []] = await Promise.all([req(kv.get('project')), req(kv.get('rev')), req(kv.get('rescue'))]);
-    project = saved || newProject(); rev = savedRev; rescue = kept;
+    project = upgrade(saved || newProject()); rev = savedRev; rescue = kept;
     if (navigator.locks) {
       // 혼자 열려 있을 때만 정리한다. 다른 탭의 되돌리기에 필요한 그림을 지우지 않기 위해서다.
       await navigator.locks.request('webtoon-conte-tabs', { ifAvailable: true }, async lock => {
@@ -711,6 +988,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { if 
     }
     await loadImages(project);
     banner();
+    $('#story').value = localStorage.getItem('webtoon-story') || '';
+    $('#storyBox').open = project.episodes.every(e => e.panels.every(p => !p.bubbles.length && !p.desc && !p.img));
     render(); setStatus('저장됨');
     navigator.storage?.persist?.();
   } catch (e) {
