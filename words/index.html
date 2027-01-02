@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>끝말로 외우는 영단어</title>
+<style>
+/* 뒤에 붙는 말(끝말)이 같은 단어를 한 묶음으로 외우는 단일 페이지 앱. 외부 의존 없음. */
+:root{--bg:#f3f4f9;--sheet:#fff;--ink:#1b1f2e;--muted:#62697e;--rule:#e1e4ee;--chip:#f1f3f8;--ac:#1f6fd1;--ac-s:#e6effd;--on:#fff;--ok:#16875a;--ok-soft:#e2f5eb;--bad:#d23b3b;--bad-soft:#fdeaea;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1218;--sheet:#181c26;--ink:#e8eaf2;--muted:#9ca3b6;--rule:#2a3040;--chip:#212634;--ac:#80b4ff;--ac-s:#172a45;--on:#10131a;--ok:#5fd19e;--ok-soft:#143022;--bad:#ff8a84;--bad-soft:#3a1c1c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1218;--sheet:#181c26;--ink:#e8eaf2;--muted:#9ca3b6;--rule:#2a3040;--chip:#212634;--ac:#80b4ff;--ac-s:#172a45;--on:#10131a;--ok:#5fd19e;--ok-soft:#143022;--bad:#ff8a84;--bad-soft:#3a1c1c;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 'Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;word-break:keep-all;padding:16px 16px 48px}
+main{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+h1{font-size:24px;margin:4px 0 0}
+h2{font:700 22px/1.2 ui-monospace,monospace;margin:0;color:var(--ac)}
+.sub{margin:0;color:var(--muted)}
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--rule);background:var(--sheet);border-radius:10px;padding:8px 12px;min-height:40px}
+button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+button[aria-pressed="true"]{background:var(--ac);border-color:var(--ac);color:var(--on);font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.card{background:var(--sheet);border:1px solid var(--rule);border-radius:16px;padding:14px 16px}
+.ghead{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin-bottom:6px}
+.ghead b{flex:1 1 auto}
+ul{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px;align-items:center;border-top:1px solid var(--rule);padding:8px 0}
+li button{padding:0}
+.w{font-size:18px;font-weight:700}
+.w i{font-style:normal;color:var(--ac)}
+.how{color:var(--muted);font-size:13px}
+.mean{font:inherit;border:0;background:none;padding:0;min-height:0;text-align:left;display:block}
+.hide .mean:not(.on),.hide .how.m:not(.on){filter:blur(6px);user-select:none}
+.q{text-align:center;font-size:28px;font-weight:700;margin:10px 0}
+.opts{display:grid;gap:8px}
+.opts button{text-align:left;padding:12px 14px}
+.opts button.ok{background:var(--ok-soft);border-color:var(--ok)}
+.opts button.bad{background:var(--bad-soft);border-color:var(--bad)}
+.fb{min-height:3.2em;margin:10px 0;text-align:center}
+</style>
+</head>
+<body>
+<main>
+<h1>끝말로 외우는 영단어</h1>
+<p class="sub">뒤에 붙는 말의 뜻을 먼저 잡고, 앞부분만 바꿔 가며 외워요.</p>
+<div class="row" id="types" aria-label="묶음 종류"></div>
+<div class="row">
+ <button id="hide" aria-pressed="false">뜻 가리기</button>
+ <button id="quizAll">전체 퀴즈</button>
+ <button id="quizWrong">틀린 단어만</button>
+ <span class="sub" id="stat"></span>
+</div>
+<div id="view"></div>
+</main>
+<script>
+/* 끝말: [종류, 끝말, 끝말 뜻, [[앞부분, 앞부분 뜻, 단어 뜻], …]]  단어 = 앞부분 + 끝말 */
+const G=[
+['합성어','ware','용품·제품',[['soft','부드러운','소프트웨어'],['hard','단단한','철물, 하드웨어'],['table','식탁','식기류'],['kitchen','부엌','주방용품'],['glass','유리','유리 제품'],['silver','은','은식기류']]],
+['합성어','proof','막는·견디는',[['water','물','방수의'],['fire','불','불에 타지 않는'],['bullet','총알','방탄의'],['sound','소리','방음의'],['wind','바람','방풍의'],['shock','충격','충격에 견디는']]],
+['합성어','work','일·작업',[['home','집','숙제'],['house','집','집안일'],['team','팀','협동 작업'],['net','그물','통신망, 연결망'],['art','미술','미술 작품'],['field','들판·현장','현장 조사']]],
+['합성어','house','집·건물',[['green','초록','온실'],['light','빛','등대'],['ware','상품','창고'],['farm','농장','농가'],['fire','불','소방서']]],
+['합성어','light','빛',[['sun','해','햇빛'],['moon','달','달빛'],['flash','번쩍임','손전등'],['spot','한 지점','집중 조명'],['high','높은·밝은','가장 중요한 부분'],['day','낮','일광, 낮의 빛']]],
+['어근','port','나르다',[['ex','밖으로','수출하다'],['im','안으로','수입하다'],['trans','가로질러','운송하다'],['sup','아래에서','떠받치다, 지지하다'],['re','되돌려','보고하다'],['de','멀리','추방하다']]],
+['어근','ject','던지다',[['in','안에','주사하다'],['re','뒤로','거절하다'],['pro','앞으로','(영상을) 비추다; 계획'],['e','밖으로','쫓아내다, 튀어나오게 하다'],['ob','맞서','반대하다; 물체'],['inter','사이에','(말을) 불쑥 끼어들다']]],
+['어근','spect','보다',[['in','안을','검사하다'],['re','다시','존경하다'],['su','아래에서','의심하다'],['pro','앞을','전망'],['retro','뒤를','회상, 돌이켜 봄']]],
+['어근','tract','끌다',[['at','쪽으로','마음을 끌다'],['sub','아래로','빼다'],['con','함께','계약; 수축하다'],['ex','밖으로','뽑아내다'],['dis','떨어지게','주의를 흩뜨리다']]],
+['어근','ceive','잡다·받다',[['re','되','받다'],['de','떼어·벗어나','속이다'],['per','완전히','알아차리다'],['con','함께','생각해 내다; 임신하다']]],
+['어근','scribe','쓰다',[['de','아래로','묘사하다'],['pre','미리','처방하다'],['sub','아래에','구독하다'],['in','안에','(돌 등에) 새기다'],['tran','옮겨','받아 적다']]],
+['어근','clude','닫다',[['in','안에','포함하다'],['ex','밖에','제외하다'],['con','완전히','끝맺다, 결론짓다'],['pre','미리','못 하게 막다'],['se','따로','외딴곳에 떼어 놓다']]],
+['접미사','logy','학문',[['bio','생명','생물학'],['geo','땅','지질학'],['psycho','마음','심리학'],['eco','집·환경','생태학'],['zoo','동물','동물학'],['theo','신','신학']]],
+['접미사','cide','죽이는 것',[['pesti','해충','농약, 살충제'],['insecti','곤충','살충제(곤충용)'],['herbi','풀','제초제'],['germi','세균','살균제'],['homi','사람','살인']]],
+['접미사','phobia','공포증',[['acro','높은 곳','고소공포증'],['claustro','닫힌 곳','폐소공포증'],['hydro','물','물 공포증, 공수병'],['xeno','낯선 사람','외국인 혐오'],['arachno','거미','거미 공포증']]],
+['접미사','meter','재는 기구·길이',[['thermo','열','온도계'],['speedo','속도','속도계'],['baro','무게·압력','기압계'],['pedo','발','만보기'],['dia','가로질러','지름']]],
+['접미사','graph','쓰다·그린 것',[['photo','빛','사진'],['auto','스스로','(유명인의) 사인'],['para','옆에','단락'],['tele','멀리','전신, 전보']]],
+['접미사','scope','보는 기구',[['tele','멀리','망원경'],['micro','아주 작은','현미경'],['peri','둘레','잠망경'],['stetho','가슴','청진기']]]
+];
+const TRAPS='<b>철자만 같은 함정</b><br>friend<i>ship</i>의 ship은 배가 아니라 “~한 상태”예요. carpet은 car + pet이 아니고, hammer의 er은 “~하는 사람”이 아니에요.';
+
+const KEY='tailwords-v1';
+let rec={};try{rec=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(rec))}catch(e){}};
+const ALL=G.flatMap(g=>g[3].map(w=>({g,f:w[0],fm:w[1],m:w[2],word:w[0]+g[1]})));
+const $=s=>document.querySelector(s);
+const el=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n};
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+let type='전체',Q=null;
+
+function speak(t){if(!('speechSynthesis' in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-US';u.rate=.85;speechSynthesis.speak(u)}
+function stat(){const ok=ALL.filter(w=>rec[w.word]===1).length,no=ALL.filter(w=>rec[w.word]===0).length;$('#stat').textContent=`맞힘 ${ok}/${ALL.length} · 틀림 ${no}`;$('#quizWrong').disabled=!no}
+
+function list(){
+ Q=null;const v=$('#view');v.textContent='';
+ v.className=$('#hide').getAttribute('aria-pressed')==='true'?'hide':'';
+ const box=el('div',{style:'display:flex;flex-direction:column;gap:12px'});
+ for(const g of G.filter(g=>type==='전체'||g[0]===type)){
+  const ul=el('ul');
+  for(const w of ALL.filter(w=>w.g===g)){
+   const mean=el('button',{className:'mean',textContent:w.m,onclick:e=>{e.target.classList.toggle('on');e.target.nextSibling.classList.toggle('on')}});
+   ul.append(el('li',{},el('button',{textContent:'🔊',ariaLabel:w.word+' 발음 듣기',onclick:()=>speak(w.word)}),
+    el('div',{},el('div',{className:'w'},w.f,el('i',{textContent:g[1]})),mean,el('div',{className:'how m',textContent:`${w.f}(${w.fm}) + ${g[1]}(${g[2]})`}))));
+  }
+  box.append(el('section',{className:'card'},el('div',{className:'ghead'},el('h2',{textContent:'-'+g[1]}),el('b',{textContent:`${g[2]} · ${g[0]}`}),el('button',{textContent:'이 묶음 퀴즈',onclick:()=>start(ALL.filter(w=>w.g===g))})),ul));
+ }
+ box.append(el('p',{className:'card',innerHTML:TRAPS}));
+ v.append(box);stat();
+}
+
+/* 문제 두 가지: 단어→뜻, 뜻→앞부분. 보기는 같은 끝말 묶음에서 뽑아 앞부분을 구별해야 맞는다. */
+function makeQ(w){
+ const front=Math.random()<.5,key=front?'f':'m',same=ALL.filter(x=>x.g===w.g);
+ const opts=shuffle([w,...shuffle(same.filter(x=>x!==w&&x[key]!==w[key])).slice(0,3)]);
+ return{w,front,key,opts};
+}
+function start(pool){if(!pool.length)return;Q={pool,queue:shuffle(pool),i:0,right:0};ask();scrollTo(0,0)}
+function ask(){
+ const v=$('#view');v.textContent='';v.className='';
+ if(Q.i>=Q.queue.length){
+  const p=Q.pool,wrong=p.filter(w=>rec[w.word]===0);
+  v.append(el('div',{className:'card'},el('p',{className:'q',textContent:`${Q.queue.length}문제 중 ${Q.right}개 정답`}),
+   el('div',{className:'row',style:'justify-content:center'},el('button',{textContent:'다시 풀기',onclick:()=>start(p)}),...(wrong.length?[el('button',{textContent:`틀린 ${wrong.length}개 풀기`,onclick:()=>start(wrong)})]:[]),el('button',{textContent:'목록으로',onclick:list}))));
+  stat();return;
+ }
+ const q=makeQ(Q.queue[Q.i]),w=q.w,tail=w.g[1];
+ const fb=el('div',{className:'fb',ariaLive:'polite'}),opts=el('div',{className:'opts'});
+ const next=el('button',{textContent:'다음',hidden:true,onclick:()=>{Q.i++;ask()}});
+ q.opts.forEach(o=>opts.append(el('button',{textContent:q.front?`${o.f}-`:o.m,onclick:e=>{
+  if(!next.hidden)return;const hit=o===w;
+  rec[w.word]=hit?1:0;save();if(hit)Q.right++;
+  [...opts.children].forEach((b,i)=>{if(q.opts[i]===w)b.classList.add('ok')});
+  if(!hit)e.currentTarget.classList.add('bad');
+  fb.textContent=`${hit?'정답':'오답'} · ${w.word} = ${w.f}(${w.fm}) + ${tail}(${w.g[2]}) → ${w.m}`;
+  next.hidden=false;next.focus();speak(w.word);stat();
+ }})));
+ v.append(el('div',{className:'card'},
+  el('div',{className:'ghead'},el('b',{textContent:`${Q.i+1} / ${Q.queue.length} · -${tail} (${w.g[2]})`}),el('button',{textContent:'그만하기',onclick:list})),
+  el('p',{className:'q',textContent:q.front?`____${tail}`:w.word}),
+  el('p',{className:'sub',style:'text-align:center',textContent:q.front?`“${w.m}” — 앞에 올 말은?`:'무슨 뜻일까요?'}),
+  opts,fb,el('div',{className:'row',style:'justify-content:center'},next)));
+}
+
+['전체','합성어','어근','접미사'].forEach(t=>$('#types').append(el('button',{textContent:t,ariaPressed:String(t===type),onclick:e=>{type=t;[...$('#types').children].forEach(b=>b.setAttribute('aria-pressed',String(b===e.target)));list()}})));
+$('#hide').onclick=e=>{e.target.setAttribute('aria-pressed',String(e.target.getAttribute('aria-pressed')!=='true'));list()};
+$('#quizAll').onclick=()=>start(ALL.filter(w=>type==='전체'||w.g[0]===type));
+$('#quizWrong').onclick=()=>start(ALL.filter(w=>rec[w.word]===0));
+list();
+</script>
+</body>
+</html>
